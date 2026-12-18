@@ -1,0 +1,20 @@
+{
+    "id": "exmachina",
+    "name": "Drum Ex Machina",
+    "abbrev": "XM",
+    "version": "0.1.0",
+    "description": "A Machinedrum-style drum machine: 16 tracks of 33 synthesized machines (TRX analog drums, EFM two-operator FM, PI resonator models, GND generators) and UW sample players on 64 UserWave slots; per-track amplitude modulation, EQ, filter band, sample-rate reduction, sends and an LFO; global ping-pong delay, reverb, compressor and EQ; a 16-track sequencer with parameter locks, accent, swing and slide, 128 patterns, 64 kits and 16 songs, following Live's transport. MachineModule's engine, ported to Pung (licenses/NOTICE.txt). Not affiliated with Elektron",
+    "author": "joman66 (MachineModule, MIT), ported to Pung",
+    "license": "MIT",
+    "origin": "pung",
+    "dsp": "dsp.so",
+    "api_version": 2,
+    "capabilities": {
+        "audio_out": true,
+        "audio_in": false,
+        "midi_in": true,
+        "midi_out": false,
+        "chainable": true,
+        "component_type": "sound_generator"
+    }
+}

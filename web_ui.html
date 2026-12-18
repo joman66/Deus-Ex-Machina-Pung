@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drum Ex Machina</title>
+<script src="/static/schwung-remote-api.js"></script>
+<style>
+:root{--bg:#15171a;--panel:#1d2024;--line:#2c3036;--text:#d9dde2;--dim:#8b929b;--accent:#c42622;--lcd:#c42622;--ink:#1c0606;--on:#ffb020;--lock:#ffe278;--ok:#5bd778}
+@media (prefers-color-scheme:light){:root{--bg:#e9eaec;--panel:#f6f6f7;--line:#c9ccd1;--text:#1d2024;--dim:#5d646d;--on:#d9500a;--lock:#b8860b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:13px/1.4 system-ui,sans-serif}
+main{padding:12px;display:grid;gap:12px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+section[hidden]{display:none}
+h2{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin:0 0 8px;display:flex;gap:10px;align-items:center}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:3px 9px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+select,input[type=number],input[type=text]{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:3px 6px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+.lcd{background:var(--lcd);color:var(--ink);font:600 13px ui-monospace,Menlo,monospace;padding:3px 8px;border-radius:3px;letter-spacing:.05em}
+.note{color:var(--dim);font-size:12px}
+.grid{display:grid;grid-template-columns:110px 1fr;gap:2px 6px;align-items:center;overflow-x:auto}
+.tn{font:12px ui-monospace,monospace;color:var(--dim);cursor:pointer;white-space:nowrap;padding:1px 4px;border-radius:3px;display:flex;justify-content:space-between;gap:4px}
+.tn.sel{color:var(--text);background:var(--line)}
+.tn.mute{opacity:.45;text-decoration:line-through}
+.tn i{font-style:normal;font-size:10px;opacity:.7}
+.steps{display:grid;gap:2px;grid-auto-flow:column}
+.st{height:20px;min-width:14px;border-radius:3px;background:var(--bg);border:1px solid var(--line);cursor:pointer;padding:0;position:relative}
+.st.b4{border-left:2px solid var(--dim)}
+.st.x{background:var(--on);border-color:var(--on)}
+.st.L{background:var(--on);border-color:var(--on)}
+.st.L::after{content:"";position:absolute;right:1px;top:1px;width:5px;height:5px;background:var(--lock);border-radius:1px}
+.st.pick{outline:2px solid var(--text);outline-offset:1px}
+.st.cur{box-shadow:0 0 0 2px var(--lock) inset}
+.lay .st{height:12px}
+.lay .st.x{background:var(--dim);border-color:var(--dim)}
+.locks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 12px;margin-top:6px}
+.lk label{display:flex;justify-content:space-between;font:11px ui-monospace,monospace;color:var(--dim)}
+.lk.on label{color:var(--lock)}
+.lk input{width:100%;accent-color:var(--accent)}
+.lk button{padding:0 5px;font-size:11px}
+table{border-collapse:collapse}
+td,th{padding:2px 6px;text-align:left;font-size:12px}
+th{color:var(--dim);font-weight:500}
+.tracks{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px}
+.tk{border:1px solid var(--line);border-radius:6px;padding:5px 7px;display:grid;grid-template-columns:auto 1fr auto;gap:4px 6px;align-items:center}
+.tk.sel{border-color:var(--accent)}
+.tk b{font:600 12px ui-monospace,monospace}
+.meter{height:4px;background:var(--bg);border-radius:2px;overflow:hidden;grid-column:1/-1}
+.meter i{display:block;height:100%;background:var(--ok);width:0}
+.waves{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:4px}
+.w{border:1px solid var(--line);border-radius:4px;padding:2px 6px;font:11px ui-monospace,monospace;color:var(--dim)}
+.w.full{border-color:var(--accent);color:var(--text)}
+</style>
+</head>
+<body>
+<main>
+<section id="sec-pattern" data-comp="pattern">
+  <h2>Pattern <span class="lcd" id="pat">A01</span> <span class="lcd" id="pos">--/16</span> <span class="note" id="sync"></span></h2>
+  <div class="row">
+    <label>Pattern <select id="patsel"></select></label>
+    <label><input type="checkbox" id="now"> switch at once</label>
+    <label>Name <input type="text" id="pname" maxlength="12" size="10"></label>
+    <label>Length <input type="number" id="plen" min="2" max="64" style="width:56px"></label>
+    <label>Scale <select id="pscale"></select></label>
+    <label>Swing <input type="number" id="pswing" min="50" max="80" style="width:56px">%</label>
+    <label>Accent <input type="number" id="pacc" min="0" max="127" style="width:60px"></label>
+    <label>Kit <select id="pkit"></select></label>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="row" style="margin-top:8px">
+    <button id="clear">Clear pattern</button>
+    <label>Copy to <select id="copyto"></select></label><button id="copy">Copy</button>
+    <button id="tclear">Clear track</button><button id="tleft">&larr; Shift</button><button id="tright">Shift &rarr;</button>
+    <span class="note">Click a step: trig on or off. Alt-click (or right-click) a trig: its locks below.</span>
+  </div>
+  <div id="lockbox" hidden>
+    <h2>Parameter locks <span class="lcd" id="lockwhere"></span> <button id="unlockall">Clear all</button></h2>
+    <div class="locks" id="locks"></div>
+  </div>
+</section>
+<section id="sec-machine" data-comp="machine">
+  <h2>Machine <span class="lcd" id="kitname">FACTORY</span></h2>
+  <div class="tracks" id="tracks"></div>
+  <div class="row" style="margin-top:8px">
+    <label>Kit slot <select id="kitslot"></select></label>
+    <button id="kload">Load</button>
+    <label>Name <input type="text" id="kname" maxlength="12" size="10"></label><button id="ksave">Save</button>
+    <button id="kinit">Init kit</button>
+    <span class="note">A pattern can load a kit slot when it starts (Kit, above). Kits travel with the device's state.</span>
+  </div>
+</section>
+<section id="sec-song" data-comp="pattern">
+  <h2>Song</h2>
+  <div class="row">
+    <label>Song <select id="songsel"></select></label>
+    <button id="songmode">Song mode</button>
+    <label>Loop to row <select id="loop"></select></label>
+  </div>
+  <table><thead><tr><th>Row</th><th>Pattern</th><th>Repeats</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+  <div class="row" style="margin-top:6px"><button id="addrow">Add row</button>
+    <span class="note">In song mode the rows play in order, each its repeats; with Live's transport the song starts where Live starts.</span></div>
+</section>
+<section id="sec-sample" data-comp="sample">
+  <h2>UserWave samples</h2>
+  <p class="note">A UW-SMP track plays the slot its WAVE parameter names (two steps a slot). Choose a slot's file on the Sample page (Sample Slot, Sample): Pung's file browser reaches your User Library, Live's Core Library and your Packs.</p>
+  <div class="waves" id="waves"></div>
+</section>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const R = window.schwungRemote;
+const P = "synth:";
+const TRACKS = ["BD","SD","HT","MT","LT","CP","RS","CB","CH","OH","RC","CC","M1","M2","M3","M4"];
+const SCALES = ["1/8x","1/4x","1/2x","3/4x","1x","3/2x","2x"];
+const FX = ["AMD","AMF","EQF","EQG","FLTF","FLTW","FLTQ","SRR","DEL","REV","PAN","VOL","LFOP","LFOS","LFOD","LFOM"];
+const patName = (n) => "ABCDEFGH"[n >> 4] + String((n & 15) + 1).padStart(2, "0");
+let MACH = [], V = {}, PAT = null, KIT = null, SONG = null, USED = "", NAMES = [], pick = null, sel = 0, lastGrid = "";
+
+// ---- sending: the parent sends one value a key every 40 ms, so edits that
+// come faster are joined (the module takes "a;b;c" for trig, lock and layer)
+const queue = {};
+function send(key, value, join) {
+  if (join) { queue[key] = queue[key] ? queue[key] + ";" + value : value; setTimeout(flush, 0); }
+  else R.setParam(P + key, value);
+}
+let flushing = false;
+function flush() {
+  if (flushing) return; flushing = true;
+  setTimeout(() => { flushing = false; Object.keys(queue).forEach((k) => { R.setParam(P + k, queue[k]); delete queue[k]; }); }, 45);
+}
+
+// ---- building the page once
+function build() {
+  for (let i = 0; i < 128; i++) { $("patsel").add(new Option(patName(i), i)); $("copyto").add(new Option(patName(i), i)); }
+  SCALES.forEach((s, i) => $("pscale").add(new Option(s, i)));
+  $("pkit").add(new Option("--", -1));
+  for (let i = 0; i < 64; i++) { $("pkit").add(new Option(String(i + 1).padStart(2, "0"), i)); $("kitslot").add(new Option(String(i + 1).padStart(2, "0"), i)); }
+  for (let i = 0; i < 16; i++) $("songsel").add(new Option("Song " + (i + 1), i));
+  const g = $("grid");
+  TRACKS.forEach((t, i) => {
+    const n = document.createElement("div"); n.className = "tn"; n.id = "n" + i;
+    n.onclick = () => send("track", t);
+    n.title = "Edit this track (the device's parameters follow it)";
+    g.append(n);
+    const r = document.createElement("div"); r.className = "steps"; r.id = "r" + i; g.append(r);
+  });
+  ["Accent","Swing","Slide"].forEach((l, i) => {
+    const n = document.createElement("div"); n.className = "tn"; n.textContent = l; g.append(n);
+    const r = document.createElement("div"); r.className = "steps lay"; r.id = "l" + i; g.append(r);
+  });
+  const tk = $("tracks");
+  TRACKS.forEach((t, i) => {
+    const d = document.createElement("div"); d.className = "tk"; d.id = "tk" + i;
+    d.innerHTML = `<b>${t}</b><select></select><button title="Mute">M</button><span class="meter"><i></i></span>`;
+    const s = d.querySelector("select");
+    MACH.forEach((m, j) => s.add(new Option(m.name, j)));
+    s.onchange = () => send("track_set", `${i},-1,${s.value}`);
+    d.querySelector("b").onclick = () => send("track", t);
+    d.querySelector("button").onclick = () => send("mute_set", `${i},${KIT && KIT.tracks[i].mute ? 0 : 1}`);
+    tk.append(d);
+  });
+  $("patsel").onchange = () => send("pat_cmd", `select,${$("patsel").value},${$("now").checked ? 1 : 0}`);
+  $("pname").onchange = () => send("pat_cmd", "name," + $("pname").value.replace(/[^ -~]/g, "").toUpperCase());
+  $("plen").onchange = () => send("pat_len", $("plen").value);
+  $("pscale").onchange = () => send("pat_scale", SCALES[+$("pscale").value]);
+  $("pswing").onchange = () => send("pat_swing", $("pswing").value);
+  $("pacc").onchange = () => send("pat_accent", $("pacc").value);
+  $("pkit").onchange = () => send("pat_kit", $("pkit").value);
+  $("clear").onclick = () => { if (confirm("Clear this pattern?")) send("pat_cmd", "clear,0"); };
+  $("copy").onclick = () => send("pat_cmd", "copy," + $("copyto").value);
+  $("tclear").onclick = () => send("pat_cmd", "trackclear," + sel);
+  $("tleft").onclick = () => send("pat_cmd", `shift,${sel},-1`);
+  $("tright").onclick = () => send("pat_cmd", `shift,${sel},1`);
+  $("unlockall").onclick = () => { if (pick) send("lock", `${pick[0]},${pick[1]},-1,-1`, true); };
+  $("kload").onclick = () => send("kit_cmd", "load," + $("kitslot").value);
+  $("ksave").onclick = () => send("kit_cmd", `save,${$("kitslot").value},${$("kname").value.replace(/[^ -~]/g, "").toUpperCase()}`);
+  $("kinit").onclick = () => { if (confirm("Put the factory kit into the working kit?")) send("kit_cmd", "init,0"); };
+  $("songsel").onchange = () => send("song_cmd", "select," + $("songsel").value);
+  $("songmode").onclick = () => send("song", SONG && SONG.on ? "Off" : "Song " + ((SONG ? SONG.n : 0) + 1));
+  $("loop").onchange = () => send("song_cmd", `loop,${SONG.n},${$("loop").value}`);
+  $("addrow").onclick = () => SONG && send("song_cmd", `row,${SONG.n},${SONG.rows.length},${PAT ? PAT.n : 0},1`);
+}
+
+// ---- drawing what the module says
+function stepRow(el, n, cls, onclick, oncontext) {
+  if (el.children.length !== n) {
+    el.innerHTML = "";
+    for (let s = 0; s < n; s++) {
+      const b = document.createElement("button"); b.className = "st";
+      b.onclick = (e) => (e.altKey ? oncontext(s) : onclick(s));
+      b.oncontextmenu = (e) => { e.preventDefault(); oncontext(s); };
+      el.append(b);
+    }
+    el.style.gridTemplateColumns = `repeat(${n}, minmax(14px, 1fr))`;
+  }
+  [...el.children].forEach((b, s) => { b.className = "st" + (s % 4 === 0 ? " b4" : "") + cls(s); });
+}
+function drawGrid(grid, pos) {
+  if (!grid) return;
+  const rows = grid.split(","), len = (rows[0] || "").length;
+  const cur = pos && pos.playing && pos.edit === pos.pat ? pos.step : -1;
+  rows.slice(0, 16).forEach((r, t) => stepRow($("r" + t), len, (s) => {
+    const c = r.charAt(s);
+    return (c === "x" ? " x" : c === "L" ? " L" : "") + (pick && pick[0] === t && pick[1] === s ? " pick" : "") + (s === cur ? " cur" : "");
+  }, (s) => send("trig", `${t},${s},2`, true), (s) => { if (r.charAt(s) !== ".") { pick = [t, s]; drawLocks(); drawGrid(lastGrid, lastPos); } }));
+  ["a","w","l"].forEach((k, i) => {
+    const r = rows[16 + i] || "";
+    stepRow($("l" + i), len, (s) => (r.charAt(s) === "x" ? " x" : "") + (s === cur ? " cur" : ""),
+      (s) => send("layer", `${k},${s},${r.charAt(s) === "x" ? 0 : 1}`, true), () => {});
+  });
+}
+function drawLocks() {
+  const box = $("lockbox");
+  if (!pick || !PAT || !KIT) { box.hidden = true; return; }
+  const [t, s] = pick;
+  if (!((BigInt("0x" + PAT.t[t]) >> BigInt(s)) & 1n)) { pick = null; box.hidden = true; return; }
+  box.hidden = false;
+  $("lockwhere").textContent = `${TRACKS[t]} STEP ${s + 1}`;
+  const lk = PAT.locks.find((l) => l[0] === t && l[1] === s);
+  const vals = {};
+  if (lk) { let k = 0; for (let q = 0; q < 24; q++) if ((lk[2] >> q) & 1) vals[q] = lk[3][k++]; }
+  const m = MACH[KIT.tracks[t].m] || { params: [] };
+  const el = $("locks");
+  const key = `${t},${s},${KIT.tracks[t].m}`;
+  if (el.dataset.key !== key) {
+    el.dataset.key = key; el.innerHTML = "";
+    for (let q = 0; q < 24; q++) {
+      const d = document.createElement("div"); d.className = "lk"; d.id = "lk" + q;
+      d.innerHTML = `<label><span>${q < 8 ? m.params[q] : FX[q - 8]}</span><span><span class="v"></span> <button title="Unlock">x</button></span></label><input type="range" min="0" max="127">`;
+      const r = d.querySelector("input");
+      r.oninput = () => { d.querySelector(".v").textContent = r.value; send("lock", `${t},${s},${q},${r.value}`, true); d.classList.add("on"); };
+      d.querySelector("button").onclick = () => send("lock", `${t},${s},${q},-1`, true);
+      el.append(d);
+    }
+  }
+  for (let q = 0; q < 24; q++) {
+    const d = $("lk" + q), r = d.querySelector("input"), on = q in vals;
+    d.classList.toggle("on", on);
+    if (document.activeElement !== r) r.value = on ? vals[q] : KIT.tracks[t].p[q];
+    d.querySelector(".v").textContent = (on ? "LOCK " : "") + r.value;
+  }
+}
+function drawPattern() {
+  if (!PAT) return;
+  const act = document.activeElement;
+  $("pat").textContent = patName(PAT.n) + (PAT.name ? " " + PAT.name : "");
+  if (act !== $("patsel")) $("patsel").value = PAT.n;
+  if (act !== $("pname")) $("pname").value = PAT.name;
+  if (act !== $("plen")) $("plen").value = PAT.len;
+  if (act !== $("pscale")) $("pscale").value = PAT.scale;
+  if (act !== $("pswing")) $("pswing").value = PAT.swing;
+  if (act !== $("pacc")) $("pacc").value = PAT.accent;
+  if (act !== $("pkit")) $("pkit").value = PAT.kit;
+  [...$("patsel").options].forEach((o, i) => { o.text = patName(i) + (USED.charAt(i) === "1" ? " *" : ""); });
+  drawLocks();
+}
+function drawKit(levels) {
+  if (!KIT) return;
+  $("kitname").textContent = KIT.name || ("KIT " + (KIT.n + 1));
+  KIT.tracks.forEach((tr, i) => {
+    const d = $("tk" + i); if (!d) return;
+    d.classList.toggle("sel", i === sel);
+    const s = d.querySelector("select"); if (document.activeElement !== s) s.value = tr.m;
+    d.querySelector("button").classList.toggle("on", !!tr.mute);
+    const n = $("n" + i);
+    n.innerHTML = `<span>${String(i + 1).padStart(2, "0")} ${TRACKS[i]}</span><i>${(MACH[tr.m] || {}).name || ""}</i>`;
+    n.classList.toggle("sel", i === sel); n.classList.toggle("mute", !!tr.mute);
+    if (levels) d.querySelector(".meter i").style.width = Math.min(100, (levels[i] || 0) * 140) + "%";
+  });
+  const ks = $("kitslot");
+  [...ks.options].forEach((o, i) => { const f = KIT.slots.find((x) => x[0] === i); o.text = String(i + 1).padStart(2, "0") + (f ? " " + f[1] : ""); });
+}
+function drawSong() {
+  if (!SONG) return;
+  $("songsel").value = SONG.n;
+  $("songmode").classList.toggle("on", !!SONG.on);
+  const lp = $("loop");
+  lp.innerHTML = ""; lp.add(new Option("stop at the end", -1));
+  SONG.rows.forEach((r, i) => lp.add(new Option("row " + (i + 1), i)));
+  lp.value = SONG.loop;
+  const tb = $("rows");
+  const key = JSON.stringify(SONG);
+  if (tb.dataset.key === key) return;
+  tb.dataset.key = key; tb.innerHTML = "";
+  SONG.rows.forEach((r, i) => {
+    const tr = document.createElement("tr");
+    if (SONG.on && SONG.row === i) tr.style.color = "var(--on)";
+    tr.innerHTML = `<td>${i + 1}</td><td><select></select></td><td><input type="number" min="1" max="99" value="${r[1]}" style="width:56px"></td><td><button>Delete</button></td>`;
+    const s = tr.querySelector("select"); for (let p = 0; p < 128; p++) s.add(new Option(patName(p), p)); s.value = r[0];
+    const rep = tr.querySelector("input");
+    const put = () => send("song_cmd", `row,${SONG.n},${i},${s.value},${rep.value}`);
+    s.onchange = put; rep.onchange = put;
+    tr.querySelector("button").onclick = () => send("song_cmd", `del,${SONG.n},${i}`);
+    tb.append(tr);
+  });
+}
+function drawWaves() {
+  const w = $("waves");
+  const key = NAMES.join("|");
+  if (w.dataset.key === key) return;
+  w.dataset.key = key; w.innerHTML = "";
+  NAMES.forEach((n, i) => {
+    const d = document.createElement("div"); d.className = "w" + (n ? " full" : "");
+    d.textContent = `UW ${String(i + 1).padStart(2, "0")} ${n || "-"}`;
+    w.append(d);
+  });
+}
+
+// ---- what comes in: the live frames (every frame of the sound) and the values
+let lastPos = null;
+function parsePos(s) {
+  const f = String(s || "").split(",");
+  return { playing: f[0] === "1", step: +f[1], pat: +f[2], next: +f[3], row: +f[4], edit: +f[5], len: +f[6], live: f[7] === "1", tempo: +f[8] };
+}
+function take(k) {
+  const j = (x) => { try { return JSON.parse(x); } catch (e) { return null; } };
+  if (k[P + "pat_json"]) PAT = j(k[P + "pat_json"]) || PAT;
+  if (k[P + "kit_json"]) KIT = j(k[P + "kit_json"]) || KIT;
+  if (k[P + "song_json"]) SONG = j(k[P + "song_json"]) || SONG;
+  if (k[P + "pat_used"]) USED = k[P + "pat_used"];
+  if (k[P + "uw_names"]) NAMES = j(k[P + "uw_names"]) || NAMES;
+  if (k[P + "track"]) { const t = TRACKS.indexOf(k[P + "track"]); if (t >= 0) sel = t; }
+  const pos = k[P + "seq_pos"] ? parsePos(k[P + "seq_pos"]) : lastPos;
+  if (pos) {
+    lastPos = pos;
+    $("pos").textContent = (pos.playing ? String(pos.step + 1).padStart(2, "0") : "--") + "/" + String(pos.len).padStart(2, "0") + (pos.next >= 0 ? " > " + patName(pos.next) : "");
+    $("sync").textContent = (pos.live ? "follows Live" : "internal clock") + " - " + pos.tempo.toFixed(1) + " BPM" + (pos.playing ? " - playing " + patName(pos.pat) : "");
+  }
+  if (k[P + "grid"]) lastGrid = k[P + "grid"];
+  drawGrid(lastGrid, lastPos);
+  drawPattern();
+  drawKit(k[P + "levels"] ? k[P + "levels"].split(",").map(Number) : null);
+  drawSong();
+  drawWaves();
+}
+window.addEventListener("message", (e) => {
+  const m = e.data || {};
+  if (m.type === "live" && m.frame && m.frame.keys) take(m.frame.keys);
+  if (m.type === "compartment" && m.id) {
+    const s = document.querySelector(`section[data-comp="${m.id}"]`);
+    if (s) s.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  if (m.type === "compartments" && Array.isArray(m.enabled)) {
+    document.querySelectorAll("section[data-comp]").forEach((s) => { s.hidden = !m.enabled.includes(s.dataset.comp); });
+  }
+});
+R.onParamChange((p) => {
+  if (p[P + "track"]) { const t = TRACKS.indexOf(p[P + "track"]); if (t >= 0) { sel = t; drawKit(); drawGrid(lastGrid, lastPos); } }
+});
+R.getParam(P + "machines").then((m) => {
+  try { MACH = JSON.parse(m) || []; } catch (e) { MACH = []; }
+  build();
+  // the first values, before the live frames come
+  Promise.all(["pat_json", "kit_json", "song_json", "pat_used", "uw_names", "grid", "seq_pos", "track"].map((k) => R.getParam(P + k).then((v) => [P + k, v])))
+    .then((kv) => { const o = {}; kv.forEach(([k, v]) => { if (v) o[k] = v; }); take(o); });
+});
+</script>
+</body>
+</html>
